@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Medicina Focus Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+:root{
+  --bg:#060a0f;--surface:#0d1520;--card:#111d2e;--border:#1a2d45;
+  --teal:#00d4aa;--teal-dim:#00d4aa18;--amber:#f59e0b;
+  --red:#ef4444;--green:#22c55e;--muted:#4a6380;
+  --text:#c8daea;--white:#f0f7ff;
+  --mono:'IBM Plex Mono',monospace;--arabic:'Noto Sans Arabic',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:var(--arabic);min-height:100vh;overflow-x:hidden;}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,212,170,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,170,.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
+
+/* ── HEADER ── */
+header{position:sticky;top:0;z-index:100;background:rgba(6,10,15,.95);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.logo{display:flex;align-items:center;gap:9px;}
+.logo-dot{width:9px;height:9px;border-radius:50%;background:var(--teal);box-shadow:0 0 10px var(--teal);animation:pdot 2s infinite;}
+@keyframes pdot{0%,100%{opacity:1;box-shadow:0 0 10px var(--teal);}50%{opacity:.4;box-shadow:0 0 3px var(--teal);}}
+.logo-text{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--white);}
+.logo-sub{font-size:10px;color:var(--muted);font-family:var(--mono);}
+.hdr-right{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+.live-badge{display:flex;align-items:center;gap:5px;background:var(--teal-dim);border:1px solid #00d4aa33;border-radius:20px;padding:4px 10px;font-family:var(--mono);font-size:10px;color:var(--teal);font-weight:700;}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--teal);animation:pdot 1.5s infinite;}
+.hdr-btn{border-radius:20px;padding:4px 11px;cursor:pointer;font-size:10px;font-family:var(--mono);font-weight:700;transition:all .15s;border:1px solid var(--border);background:transparent;color:var(--muted);}
+.hdr-btn:hover{border-color:var(--teal);color:var(--teal);}
+.hdr-btn.active{background:var(--teal-dim);border-color:var(--teal);color:var(--teal);}
+.hdr-btn.green{background:#22c55e15;border-color:var(--green);color:var(--green);}
+
+/* ── NAME BAR ── */
+#name-bar{background:var(--surface);border-bottom:1px solid var(--border);padding:9px 14px;display:flex;align-items:center;gap:10px;position:relative;z-index:1;}
+#name-bar label{font-size:11px;color:var(--muted);font-family:var(--mono);white-space:nowrap;}
+#name-select{flex:1;min-width:140px;background:var(--card);border:1px solid var(--border);color:var(--white);border-radius:8px;padding:8px 12px;font-size:14px;font-family:var(--arabic);cursor:pointer;outline:none;}
+#name-select:focus{border-color:var(--teal);}
+#name-select option{background:var(--card);}
+
+/* ── STATS ── */
+#stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);border-bottom:1px solid var(--border);position:relative;z-index:1;}
+.stat-cell{background:var(--surface);padding:11px 13px;}
+.stat-lbl{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:4px;}
+.stat-val{font-family:var(--mono);font-size:19px;font-weight:700;color:var(--white);line-height:1;}
+.stat-sub{font-size:10px;color:var(--muted);margin-top:3px;}
+
+/* ── SEARCH ── */
+#search-bar{padding:10px 14px;background:var(--bg);position:relative;z-index:1;}
+#search-input{width:100%;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:10px 14px;font-size:14px;font-family:var(--arabic);outline:none;transition:border .2s;}
+#search-input:focus{border-color:var(--teal);}
+#search-input::placeholder{color:var(--muted);}
+
+/* ── GRID ── */
+#items-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;padding:10px 14px 90px;position:relative;z-index:1;}
+
+/* ── CARDS ── */
+.item-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:15px;cursor:pointer;transition:all .2s;position:relative;overflow:hidden;}
+.item-card:hover{border-color:var(--teal);transform:translateY(-1px);box-shadow:0 6px 28px #00000055;}
+.item-card.done{border-color:#22c55e44;background:#052e1688;}
+.item-card.done::after{content:'✓ DONE';position:absolute;top:9px;left:9px;font-family:var(--mono);font-size:9px;font-weight:700;color:#22c55e;background:#22c55e15;border:1px solid #22c55e33;border-radius:4px;padding:2px 7px;}
+.item-card.flash{animation:cflash .7s ease;}
+@keyframes cflash{0%,100%{box-shadow:none;}50%{box-shadow:0 0 0 3px var(--teal),0 0 30px #00d4aa15;}}
+
+.item-name{font-size:13px;font-weight:700;color:var(--white);margin-bottom:7px;line-height:1.3;}
+.item-info{font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:8px;}
+.prog-track{height:5px;background:#1a2d45;border-radius:3px;overflow:hidden;margin-bottom:7px;}
+.prog-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--teal),#00ff9f);transition:width .6s cubic-bezier(.34,1.56,.64,1);}
+.prog-fill.pf-done{background:linear-gradient(90deg,#22c55e,#86efac);}
+.prog-fill.pf-warn{background:linear-gradient(90deg,var(--amber),#fcd34d);}
+.item-meta{display:flex;align-items:center;justify-content:space-between;}
+.item-pct{font-family:var(--mono);font-size:17px;font-weight:700;}
+.item-sold{font-family:var(--mono);font-size:11px;color:var(--muted);}
+.item-log{margin-top:8px;border-top:1px solid var(--border);padding-top:7px;display:flex;flex-direction:column;gap:3px;}
+.log-row{display:flex;align-items:center;gap:5px;font-size:11px;animation:sin .3s ease;}
+@keyframes sin{from{opacity:0;transform:translateY(-4px);}to{opacity:1;transform:translateY(0);}}
+.log-who{color:var(--teal);font-weight:700;font-family:var(--mono);font-size:10px;}
+.log-qty{color:var(--amber);font-family:var(--mono);font-size:10px;font-weight:700;}
+.log-t{color:#253a52;font-family:var(--mono);font-size:9px;margin-right:auto;}
+
+/* ── MODAL ── */
+#modal-ov{display:none;position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.78);backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:20px;}
+#modal-ov.open{display:flex;}
+#modal-box{background:var(--card);border:1px solid var(--teal);border-radius:20px;padding:26px;width:100%;max-width:370px;animation:min .25s cubic-bezier(.34,1.56,.64,1);}
+@keyframes min{from{opacity:0;transform:scale(.9) translateY(14px);}to{opacity:1;transform:scale(1) translateY(0);}}
+.m-title{font-size:16px;font-weight:700;color:var(--white);margin-bottom:4px;}
+.m-sub{font-size:11px;color:var(--muted);margin-bottom:18px;font-family:var(--mono);}
+.m-lbl{font-size:11px;color:var(--muted);margin-bottom:6px;display:block;font-family:var(--mono);}
+.qty-row{display:flex;align-items:center;gap:10px;margin-bottom:18px;}
+.qty-btn{width:44px;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--white);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;}
+.qty-btn:hover{border-color:var(--teal);color:var(--teal);}
+.qty-val{flex:1;text-align:center;font-family:var(--mono);font-size:34px;font-weight:700;color:var(--white);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px;}
+.m-btns{display:flex;gap:10px;}
+.btn-cancel{flex:1;padding:12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:14px;transition:all .15s;font-family:var(--arabic);}
+.btn-cancel:hover{border-color:var(--red);color:var(--red);}
+.btn-ok{flex:2;padding:12px;border-radius:10px;border:none;background:var(--teal);color:#000;cursor:pointer;font-size:14px;font-weight:700;transition:all .15s;font-family:var(--arabic);}
+.btn-ok:hover{background:#00ffcc;}
+.btn-ok:disabled{background:var(--muted);cursor:not-allowed;}
+
+/* ── FIREBASE SETTINGS MODAL ── */
+#fb-modal-ov{display:none;position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.85);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:20px;}
+#fb-modal-ov.open{display:flex;}
+#fb-modal{background:var(--card);border:1px solid var(--teal);border-radius:20px;padding:26px;width:100%;max-width:460px;animation:min .25s cubic-bezier(.34,1.56,.64,1);max-height:90vh;overflow-y:auto;}
+.fb-title{font-size:17px;font-weight:700;color:var(--white);margin-bottom:4px;}
+.fb-sub{font-size:12px;color:var(--muted);margin-bottom:18px;line-height:1.7;}
+.fb-sub a{color:var(--teal);}
+.fb-note{background:var(--teal-dim);border:1px solid #00d4aa25;border-radius:10px;padding:12px 14px;margin-bottom:18px;font-size:12px;color:var(--text);line-height:1.8;}
+.fb-note code{background:#fff1;border-radius:3px;padding:1px 5px;font-family:var(--mono);font-size:11px;}
+.fb-lbl{font-size:10px;color:var(--muted);font-family:var(--mono);letter-spacing:1px;margin-bottom:5px;display:block;}
+.fb-input{width:100%;background:var(--surface);border:1px solid var(--border);color:var(--white);border-radius:9px;padding:10px 13px;font-size:12px;font-family:var(--mono);outline:none;margin-bottom:13px;transition:border .2s;}
+.fb-input:focus{border-color:var(--teal);}
+.fb-input::placeholder{color:var(--muted);}
+.fb-status{font-size:12px;margin-bottom:12px;min-height:18px;font-family:var(--mono);}
+.fb-status.ok{color:var(--green);}
+.fb-status.err{color:var(--red);}
+.fb-btns{display:flex;gap:10px;}
+.fb-btn-connect{flex:2;padding:12px;border-radius:10px;border:none;background:var(--teal);color:#000;font-size:14px;font-weight:700;cursor:pointer;font-family:var(--arabic);transition:all .15s;}
+.fb-btn-connect:hover{background:#00ffcc;}
+.fb-btn-close{flex:1;padding:12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:13px;cursor:pointer;font-family:var(--arabic);}
+
+/* ── NOTIFICATION POPUP ── */
+#notif-pop{position:fixed;top:70px;left:50%;transform:translateX(-50%) translateY(-160px);z-index:600;background:var(--card);border-radius:16px;padding:13px 17px;min-width:270px;max-width:min(370px,90vw);box-shadow:0 10px 40px #00000070,0 0 0 1px var(--border);display:flex;align-items:flex-start;gap:12px;transition:transform .45s cubic-bezier(.34,1.56,.64,1);pointer-events:none;border:1px solid var(--border);}
+#notif-pop.show{transform:translateX(-50%) translateY(0);}
+#notif-pop.sale{border-color:var(--teal);box-shadow:0 10px 40px #00000070,0 0 16px #00d4aa15;}
+#notif-pop.done{border-color:var(--green);box-shadow:0 10px 40px #00000070,0 0 16px #22c55e18;}
+.np-ico{font-size:26px;flex-shrink:0;line-height:1.1;}
+.np-body{flex:1;min-width:0;}
+.np-app{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:2px;}
+.np-title{font-size:13px;font-weight:700;color:var(--white);margin-bottom:2px;}
+.np-msg{font-size:11px;color:var(--text);line-height:1.5;}
+
+/* ── ACTIVITY FEED ── */
+#act-feed{position:fixed;bottom:64px;left:10px;display:flex;flex-direction:column-reverse;gap:5px;z-index:400;pointer-events:none;max-width:210px;}
+.af{background:rgba(13,21,32,.96);border:1px solid var(--border);border-radius:9px;padding:7px 11px;display:flex;align-items:center;gap:7px;animation:afin .4s cubic-bezier(.34,1.56,.64,1);transition:opacity .4s;}
+.af.fade{opacity:0;}
+@keyframes afin{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+.af-dot{width:6px;height:6px;border-radius:50%;background:var(--teal);flex-shrink:0;}
+.af-dot.g{background:var(--green);}
+.af-txt{font-size:11px;color:var(--text);line-height:1.4;}
+.af-txt b{color:var(--teal);}
+.af-hn{color:var(--white);}
+
+/* ── TOAST ── */
+#toast{position:fixed;bottom:66px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--teal);color:#000;font-weight:700;border-radius:12px;padding:11px 22px;font-size:14px;z-index:700;transition:transform .35s cubic-bezier(.34,1.56,.64,1);pointer-events:none;white-space:nowrap;max-width:90vw;text-align:center;}
+#toast.show{transform:translateX(-50%) translateY(0);}
+#toast.err{background:var(--red);color:#fff;}
+
+/* ── FOOTER ── */
+footer{position:fixed;bottom:0;left:0;right:0;background:rgba(6,10,15,.97);border-top:1px solid var(--border);padding:9px 14px;z-index:100;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+#conn-wrap{display:flex;align-items:center;gap:6px;font-size:10px;font-family:var(--mono);color:var(--muted);}
+.cdot{width:7px;height:7px;border-radius:50%;background:var(--amber);animation:pdot 1s infinite;flex-shrink:0;}
+.cdot.ok{background:var(--teal);}
+.cdot.demo{background:var(--amber);animation:none;}
+.cdot.err{background:var(--red);animation:none;}
+.ftr-btns{display:flex;gap:7px;}
+.ftr-btn{background:var(--surface);border:1px solid var(--border);color:var(--teal);border-radius:7px;padding:5px 12px;cursor:pointer;font-size:11px;font-family:var(--mono);font-weight:700;transition:all .15s;}
+.ftr-btn:hover{border-color:var(--teal);background:var(--teal-dim);}
+
+.empty-state{grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--muted);}
+.empty-state .ei{font-size:44px;margin-bottom:10px;}
+
+@media(max-width:560px){
+  #stats-row{grid-template-columns:repeat(2,1fr);}
+  #items-grid{grid-template-columns:1fr 1fr;gap:8px;padding:8px 10px 90px;}
+  .item-card{padding:11px;}
+  .item-name{font-size:12px;}
+  .stat-val{font-size:17px;}
+}
+</style>
+</head>
+<body>
+
+<!-- ══ HEADER ══════════════════════════════════ -->
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    <div>
+      <div class="logo-text">MEDICINA UM SUQEIM</div>
+      <div class="logo-sub">Focus Items · Live Tracker · June 2026</div>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <button class="hdr-btn" id="sound-btn" onclick="toggleSound()">🔔</button>
+    <button class="hdr-btn" id="notif-btn" onclick="reqNotif()">إشعارات</button>
+    <button class="hdr-btn" id="fb-btn" onclick="openFbModal()">⚡ Firebase</button>
+    <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+  </div>
+</header>
+
+<!-- ══ NAME BAR ══════════════════════════════ -->
+<div id="name-bar">
+  <label>أنت مين؟</label>
+  <select id="name-select">
+    <option value="">— اختار اسمك —</option>
+    <option>Mohd Ismail</option>
+    <option>Mohd Ali</option>
+    <option>Mahmoud</option>
+    <option>Marwa</option>
+    <option>Anas</option>
+    <option>M. Gamal</option>
+    <option>Basheer</option>
+  </select>
+</div>
+
+<!-- ══ STATS ════════════════════════════════ -->
+<div id="stats-row">
+  <div class="stat-cell">
+    <div class="stat-lbl">ITEMS DONE</div>
+    <div class="stat-val" id="s-done">0/20</div>
+    <div class="stat-sub">اكتملوا</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-lbl">TOTAL SOLD</div>
+    <div class="stat-val" id="s-total">0</div>
+    <div class="stat-sub">units</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-lbl">COMPLETION</div>
+    <div class="stat-val" id="s-pct">0%</div>
+    <div class="stat-sub">overall</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-lbl">LAST SALE</div>
+    <div class="stat-val" id="s-time" style="font-size:12px;margin-top:5px">—</div>
+    <div class="stat-sub" id="s-who"></div>
+  </div>
+</div>
+
+<!-- ══ SEARCH ════════════════════════════════ -->
+<div id="search-bar">
+  <input type="text" id="search-input" placeholder="ابحث عن المنتج..." autocomplete="off">
+</div>
+
+<!-- ══ GRID ══════════════════════════════════ -->
+<div id="items-grid"></div>
+
+<!-- ══ SALE MODAL ══════════════════════════ -->
+<div id="modal-ov">
+  <div id="modal-box">
+    <div class="m-title" id="m-name">-</div>
+    <div class="m-sub"   id="m-sub">-</div>
+    <label class="m-lbl">كام وحدة بعتوا دلوقتي؟</label>
+    <div class="qty-row">
+      <button class="qty-btn" onclick="chQty(-1)">−</button>
+      <div class="qty-val" id="qty-val">1</div>
+      <button class="qty-btn" onclick="chQty(1)">+</button>
+    </div>
+    <div class="m-btns">
+      <button class="btn-cancel" onclick="closeModal()">إلغاء</button>
+      <button class="btn-ok" id="btn-ok" onclick="submitSale()">✓ سجّل البيع</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ FIREBASE SETTINGS MODAL ══════════════ -->
+<div id="fb-modal-ov">
+  <div id="fb-modal">
+    <div class="fb-title">⚡ Firebase Real-time</div>
+    <div class="fb-sub">
+      ربط الـ App بـ Firebase يخلي كل الـ Staff يشوفوا نفس البيانات في نفس اللحظة.<br>
+      مجاناً من Google — مرة واحدة بس.
+    </div>
+    <div class="fb-note">
+      <b>خطوات (5 دقايق):</b><br>
+      1. افتح <a href="https://console.firebase.google.com" target="_blank">console.firebase.google.com</a><br>
+      2. Create a project → اسم مثلاً <code>medicina-tracker</code><br>
+      3. Build → Realtime Database → Create → <b>Test mode</b><br>
+      4. Project Settings ⚙️ → General → Web app → Register<br>
+      5. انسخ الـ config التلاتة هنا ↓
+    </div>
+    <label class="fb-lbl">DATABASE URL</label>
+    <input class="fb-input" id="fb-url" placeholder="https://medicina-tracker-default-rtdb.firebaseio.com">
+    <label class="fb-lbl">API KEY</label>
+    <input class="fb-input" id="fb-key" placeholder="AIzaSy...">
+    <label class="fb-lbl">PROJECT ID</label>
+    <input class="fb-input" id="fb-pid" placeholder="medicina-tracker">
+    <div class="fb-status" id="fb-status"></div>
+    <div class="fb-btns">
+      <button class="fb-btn-close" onclick="closeFbModal()">إغلاق</button>
+      <button class="fb-btn-connect" onclick="connectFirebase()">🚀 اتصل</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ NOTIFICATION POPUP ══════════════════ -->
+<div id="notif-pop">
+  <div class="np-ico" id="np-ico">💊</div>
+  <div class="np-body">
+    <div class="np-app">MEDICINA · FOCUS TRACKER</div>
+    <div class="np-title" id="np-title">-</div>
+    <div class="np-msg"   id="np-msg">-</div>
+  </div>
+</div>
+
+<!-- ══ ACTIVITY FEED ══════════════════════ -->
+<div id="act-feed"></div>
+
+<!-- ══ TOAST ══════════════════════════════ -->
+<div id="toast"></div>
+
+<!-- ══ FOOTER ══════════════════════════════ -->
+<footer>
+  <div id="conn-wrap">
+    <div class="cdot" id="cdot"></div>
+    <span id="conn-txt">جاري التشغيل...</span>
+  </div>
+  <div class="ftr-btns">
+    <button class="ftr-btn" onclick="forceRefresh()">↺ تحديث</button>
+  </div>
+</footer>
+
+<script>
+// ════════════════════════════════════════════════
+// ITEMS DATA
+// ════════════════════════════════════════════════
+const ITEMS = [
+  {id:"VICTOGON",         name:"VICTOGON",             target:10, q2:80},
+  {id:"IALUXID",          name:"IALUXID",              target:10, q2:75.6},
+  {id:"DROP_DEFENCE",     name:"DROP DEFENCE",         target:5,  q2:73.3},
+  {id:"CEVITT_HOT_LEMON", name:"CEVITT HOT LEMON",     target:3,  q2:66.7},
+  {id:"OKITASK",          name:"OKITASK",              target:8,  q2:65.2},
+  {id:"BIOLECTRA_RELAX",  name:"BIOLECTRA RELAX",      target:10, q2:64},
+  {id:"SYNCRODIN",        name:"SYNCRODIN",            target:13, q2:61.3},
+  {id:"GLYMORA",          name:"GLYMORA",              target:4,  q2:55.6},
+  {id:"ZECUF_SYR_SF",     name:"ZECUF SYR SF",         target:25, q2:54.5},
+  {id:"ESLORAT",          name:"ESLORAT",              target:24, q2:53.8},
+  {id:"ENTEROVITAL",      name:"ENTEROVITAL",          target:9,  q2:52.9},
+  {id:"BRONCHOSTOP_PAST", name:"BRONCHOSTOP PASTILLES",target:15, q2:51.7},
+  {id:"REJUVASIL",        name:"REJUVASIL",            target:3,  q2:50},
+  {id:"PHYTOROID_CREAM",  name:"PHYTOROID CREAM",      target:9,  q2:47.1},
+  {id:"VIZOL_021",        name:"VIZOL 0.21%",          target:17, q2:46.9},
+  {id:"DESCITAM",         name:"DESCITAM",             target:17, q2:46.9},
+  {id:"LIPOSCAR",         name:"LIPOSCAR",             target:8,  q2:46.2},
+  {id:"DUOMATE",          name:"DUOMATE",              target:22, q2:46.2},
+  {id:"PHYTOROID_SUPP",   name:"PHYTOROID SUPP",       target:7,  q2:45.5},
+  {id:"OKI_MW",           name:"OKI MOUTHWASH",        target:12, q2:45},
+];
+
+// ════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════
+let db=null, fbMode=false;
+let salesData={};          // live data
+let prevSold={};           // for change detection
+let currentItem=null, qty=1;
+let userName="";
+let soundOn=true, notifGranted=false;
+let popTimer=null, audioCtx=null;
+let isReady=false;         // first data loaded?
+const DB_PATH="medicina_june2026";
+const LS_KEY ="med_sales_v3";      // localStorage fallback key
+const LS_USER="med_user_v3";
+const LS_FB  ="med_fb_cfg";
+
+// ════════════════════════════════════════════════
+// FIREBASE CONFIG — مدمج مباشرة في الكود
+// ════════════════════════════════════════════════
+const FIREBASE_CONFIG = {
+  url: "https://medicina-tracker-default-rtdb.firebaseio.com",
+  key: "AIzaSyBDzoozVLFavUXuwgBKKQgoH9ZN6Sm_WWo",
+  pid: "medicina-tracker"
+};
+
+// ════════════════════════════════════════════════
+// STARTUP — always show grid immediately
+// ════════════════════════════════════════════════
+function init() {
+  // 1. Restore username
+  const savedUser = localStorage.getItem(LS_USER);
+  if (savedUser) {
+    userName = savedUser;
+    const sel = document.getElementById("name-select");
+    for (const o of sel.options) { if(o.value===savedUser){o.selected=true;break;} }
+  }
+
+  // 2. Load local data immediately so grid renders right away
+  salesData = JSON.parse(localStorage.getItem(LS_KEY)||"{}");
+  render();
+  setConn("demo","💾 جاري الاتصال...");
+
+  // 3. Restore notifications state
+  if (Notification.permission==="granted") {
+    notifGranted=true;
+    document.getElementById("notif-btn").classList.add("active");
+    document.getElementById("notif-btn").textContent="🔔 مفعّلة";
+  }
+
+  // 4. Auto-connect Firebase with hardcoded config
+  initFirebase(FIREBASE_CONFIG.url, FIREBASE_CONFIG.key, FIREBASE_CONFIG.pid);
+}
+
+// ════════════════════════════════════════════════
+// FIREBASE
+// ════════════════════════════════════════════════
+function initFirebase(url,key,pid) {
+  try {
+    // Prevent duplicate init
+    if (firebase.apps.length===0) {
+      firebase.initializeApp({apiKey:key, databaseURL:url, projectId:pid, authDomain:pid+".firebaseapp.com", storageBucket:pid+".firebasestorage.app", messagingSenderId:"244207287461", appId:"1:244207287461:web:fb9a121396978db3bd214c"});
+    }
+    db = firebase.database();
+    fbMode = true;
+
+    // Real-time listener
+    db.ref(DB_PATH).on("value", snap => {
+      const newData = snap.val() || {};
+      if (isReady) detectChanges(newData);
+      salesData = newData;
+      ITEMS.forEach(i=>{ prevSold[i.id]=(newData[i.id]&&newData[i.id].sold)||0; });
+      // Also persist locally as backup
+      localStorage.setItem(LS_KEY, JSON.stringify(salesData));
+      render();
+      isReady = true;
+      setConn("ok","⬤ Firebase · Real-time");
+    }, err => {
+      setConn("err","❌ خطأ Firebase");
+    });
+
+    // Connection state
+    db.ref(".info/connected").on("value", snap => {
+      if(snap.val()) setConn("ok","⬤ Firebase · متصل");
+      else           setConn("demo","⚠️ Firebase · جاري إعادة الاتصال...");
+    });
+
+    return true;
+  } catch(e) {
+    return false;
+  }
+}
+
+function connectFirebase() {
+  const url = document.getElementById("fb-url").value.trim();
+  const key = document.getElementById("fb-key").value.trim();
+  const pid = document.getElementById("fb-pid").value.trim();
+  const st  = document.getElementById("fb-status");
+
+  if (!url||!key||!pid) { st.className="fb-status err"; st.textContent="⚠️ املا الـ 3 حقول"; return; }
+
+  st.className="fb-status"; st.textContent="⟳ جاري الاتصال...";
+
+  if (initFirebase(url,key,pid)) {
+    localStorage.setItem(LS_FB, JSON.stringify({url,key,pid}));
+    st.className="fb-status ok"; st.textContent="✅ تم الاتصال!";
+    document.getElementById("fb-btn").classList.add("green");
+    document.getElementById("fb-btn").textContent="⚡ متصل";
+    setTimeout(closeFbModal, 1200);
+  } else {
+    st.className="fb-status err"; st.textContent="❌ فشل الاتصال — تحقق من البيانات";
+  }
+}
+
+// ════════════════════════════════════════════════
+// SAVE
+// ════════════════════════════════════════════════
+async function saveItem(id, data) {
+  salesData[id] = data;
+  // Always save locally as backup
+  localStorage.setItem(LS_KEY, JSON.stringify(salesData));
+
+  if (fbMode && db) {
+    // Firebase push → triggers listener on ALL devices
+    await db.ref(`${DB_PATH}/${id}`).set(data);
+  } else {
+    // Local only — re-render manually
+    render();
+  }
+}
+
+// ════════════════════════════════════════════════
+// CHANGE DETECTION → NOTIFICATIONS
+// ════════════════════════════════════════════════
+function detectChanges(newData) {
+  ITEMS.forEach(item => {
+    const prev = prevSold[item.id]||0;
+    const curr = (newData[item.id]&&newData[item.id].sold)||0;
+    if (curr<=prev) return;
+
+    const diff = curr-prev;
+    const logs = (newData[item.id]&&newData[item.id].log)||[];
+    const last = logs[logs.length-1];
+    const seller = last ? last.name : "Staff";
+
+    // Don't notify for our own sales
+    if (last && last.name===userName && last._mine) return;
+
+    const justDone = curr>=item.target && prev<item.target;
+
+    if (justDone) {
+      playSound("done");
+      showPopup("🏆",`${item.name} اكتمل! 🎉`,`${seller} خلّص الـ target!`,"done");
+      sendPush(`🏆 ${item.name} اكتمل!`,`${seller} حقق الـ target!`);
+      addFeed(`<b>${e(seller)}</b> خلّص <span class="af-hn">${e(item.name)}</span> 🏆`,true);
+    } else {
+      playSound("sale");
+      const rem=Math.max(0,item.target-curr);
+      showPopup("💊",`بيع جديد — ${item.name}`,`${seller} باع ${diff} · باقي ${rem}`,"sale");
+      sendPush("💊 بيع جديد",`${seller} × ${diff} ${item.name}`);
+      addFeed(`<b>${e(seller)}</b> باع ${diff} × <span class="af-hn">${e(item.name)}</span>`);
+    }
+    flashCard(item.id);
+  });
+}
+
+// ════════════════════════════════════════════════
+// RENDER
+// ════════════════════════════════════════════════
+function getD(id){ return salesData[id]||{sold:0,log:[]}; }
+
+function render() {
+  const q = (document.getElementById("search-input")||{}).value||"";
+  const grid = document.getElementById("items-grid");
+  const list = ITEMS.filter(i=>i.name.toLowerCase().includes(q.toLowerCase()));
+
+  if (!list.length) {
+    grid.innerHTML='<div class="empty-state"><div class="ei">🔍</div><p>مفيش نتايج</p></div>';
+    updateStats(); return;
+  }
+
+  // Sort: incomplete (by remaining asc) first, done last
+  const sorted=[...list].sort((a,b)=>{
+    const da=getD(a.id),db=getD(b.id);
+    const dA=(da.sold||0)>=a.target, dB=(db.sold||0)>=b.target;
+    if(dA!==dB) return dA?1:-1;
+    return (a.target-(da.sold||0))-(b.target-(db.sold||0));
+  });
+
+  grid.innerHTML=sorted.map(item=>{
+    const d=getD(item.id);
+    const sold=d.sold||0;
+    const done=sold>=item.target;
+    const pct=Math.min(100,Math.round(sold/item.target*100));
+    const fc=done?"pf-done":pct<50?"pf-warn":"";
+    const pc=done?"#22c55e":pct<50?"#f59e0b":"#00d4aa";
+    const logs=(d.log||[]).slice(-3).reverse().map(l=>
+      `<div class="log-row">
+        <span class="log-who">${e(l.name)}</span>
+        <span class="log-qty">+${l.qty}</span>
+        <span class="log-t">${e(l.time)}</span>
+      </div>`).join("");
+    return `<div class="item-card${done?" done":""}" onclick="openModal('${item.id}')" data-id="${item.id}">
+      <div class="item-name">${e(item.name)}</div>
+      <div class="item-info">Target: ${item.target} units · Q2: ${item.q2}% done</div>
+      <div class="prog-track"><div class="prog-fill ${fc}" style="width:${pct}%"></div></div>
+      <div class="item-meta">
+        <div class="item-pct" style="color:${pc}">${pct}%</div>
+        <div class="item-sold">${sold} / ${item.target}</div>
+      </div>
+      ${logs?`<div class="item-log">${logs}</div>`:""}
+    </div>`;
+  }).join("");
+
+  updateStats();
+}
+
+function updateStats(){
+  let done=0,total=0,allLogs=[];
+  const tt=ITEMS.reduce((s,i)=>s+i.target,0);
+  ITEMS.forEach(i=>{
+    const d=getD(i.id);
+    if((d.sold||0)>=i.target)done++;
+    total+=(d.sold||0);
+    (d.log||[]).forEach(l=>allLogs.push(l));
+  });
+  const last=allLogs.length?allLogs[allLogs.length-1]:null;
+  document.getElementById("s-done").textContent=`${done}/20`;
+  document.getElementById("s-total").textContent=total;
+  document.getElementById("s-pct").textContent=total?Math.round(total/tt*100)+"%":"0%";
+  document.getElementById("s-time").textContent=last?last.time:"—";
+  document.getElementById("s-who").textContent=last?`by ${last.name}`:"";
+}
+
+// ════════════════════════════════════════════════
+// MODAL
+// ════════════════════════════════════════════════
+function openModal(id){
+  if(!userName){showToast("⚠️ اختار اسمك الأول!","err");return;}
+  currentItem=ITEMS.find(i=>i.id===id);
+  if(!currentItem)return;
+  qty=1;
+  document.getElementById("qty-val").textContent=1;
+  document.getElementById("m-name").textContent=currentItem.name;
+  const d=getD(id);
+  document.getElementById("m-sub").textContent=
+    `Sold: ${d.sold||0} · Remaining: ${Math.max(0,currentItem.target-(d.sold||0))}`;
+  document.getElementById("btn-ok").disabled=false;
+  document.getElementById("btn-ok").textContent="✓ سجّل البيع";
+  document.getElementById("modal-ov").classList.add("open");
+}
+function closeModal(){document.getElementById("modal-ov").classList.remove("open");currentItem=null;}
+function chQty(d){qty=Math.max(1,Math.min(50,qty+d));document.getElementById("qty-val").textContent=qty;}
+
+async function submitSale(){
+  if(!currentItem||!userName)return;
+  const btn=document.getElementById("btn-ok");
+  btn.disabled=true; btn.textContent="جاري الحفظ...";
+
+  const d=JSON.parse(JSON.stringify(getD(currentItem.id)));
+  const prevS=d.sold||0;
+  d.sold=prevS+qty;
+  if(!d.log)d.log=[];
+  const now=new Date();
+  const t=now.toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",hour12:true});
+  d.log.push({name:userName,qty,time:t,_mine:true});
+  if(d.log.length>40)d.log=d.log.slice(-40);
+
+  const itemName=currentItem.name;
+  const wasDone=prevS>=currentItem.target;
+  const isDone=d.sold>=currentItem.target;
+
+  // Update prevSold to avoid self-notification
+  prevSold[currentItem.id]=d.sold;
+  isReady=true;
+
+  closeModal();
+
+  try {
+    await saveItem(currentItem.id,d);
+    if(!wasDone&&isDone){
+      playSound("done");
+      showToast(`🏆 ${itemName} اكتمل! عظيم!`);
+      showPopup("🏆",`${itemName} اكتمل! 🎉`,`${userName} حقق الـ target`,"done");
+      addFeed(`<b>${e(userName)}</b> خلّص <span class="af-hn">${e(itemName)}</span> 🏆`,true);
+    } else {
+      playSound("sale");
+      showToast(`✅ تم تسجيل ${qty} × ${itemName}`);
+    }
+  } catch(err) {
+    showToast("❌ فشل الحفظ","err");
+    btn.disabled=false; btn.textContent="✓ سجّل البيع";
+  }
+}
+
+function forceRefresh(){
+  if(!fbMode){
+    salesData=JSON.parse(localStorage.getItem(LS_KEY)||"{}");
+    render();
+  }
+  showToast("✅ تم التحديث");
+}
+
+// ════════════════════════════════════════════════
+// SOUND
+// ════════════════════════════════════════════════
+function getAC(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx;}
+function playSound(type){
+  if(!soundOn)return;
+  try{
+    const c=getAC();
+    if(type==="sale"){
+      const o=c.createOscillator(),g=c.createGain();
+      o.connect(g);g.connect(c.destination);
+      o.frequency.setValueAtTime(880,c.currentTime);
+      o.frequency.setValueAtTime(1100,c.currentTime+0.1);
+      g.gain.setValueAtTime(0.1,c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+0.35);
+      o.start(c.currentTime);o.stop(c.currentTime+0.35);
+    } else {
+      [523,659,784,1047].forEach((f,i)=>{
+        const o=c.createOscillator(),g=c.createGain();
+        o.connect(g);g.connect(c.destination);
+        o.frequency.value=f;
+        g.gain.setValueAtTime(0.1,c.currentTime+i*0.1);
+        g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+i*0.1+0.4);
+        o.start(c.currentTime+i*0.1);o.stop(c.currentTime+i*0.1+0.4);
+      });
+    }
+  }catch(err){}
+}
+function toggleSound(){
+  soundOn=!soundOn;
+  const b=document.getElementById("sound-btn");
+  b.textContent=soundOn?"🔔":"🔕";
+  try{getAC().resume();}catch(err){}
+  showToast(soundOn?"🔔 الصوت شغّال":"🔕 الصوت متوقف");
+}
+
+// ════════════════════════════════════════════════
+// NOTIFICATIONS
+// ════════════════════════════════════════════════
+async function reqNotif(){
+  if(!('Notification'in window)){showToast("المتصفح ده مش بيدعم الإشعارات","err");return;}
+  const p=await Notification.requestPermission();
+  notifGranted=p==="granted";
+  const btn=document.getElementById("notif-btn");
+  if(notifGranted){btn.textContent="🔔 مفعّلة";btn.classList.add("active");showToast("✅ الإشعارات اتفعّلت!");}
+  else showToast("❌ تم رفض الإشعارات","err");
+}
+function sendPush(title,body){
+  if(!notifGranted||Notification.permission!=="granted")return;
+  try{new Notification(title,{body,tag:"med"+Date.now()});}catch(err){}
+}
+
+// ════════════════════════════════════════════════
+// POPUP / FEED / FLASH
+// ════════════════════════════════════════════════
+function showPopup(ico,title,msg,type){
+  const p=document.getElementById("notif-pop");
+  document.getElementById("np-ico").textContent=ico;
+  document.getElementById("np-title").textContent=title;
+  document.getElementById("np-msg").textContent=msg;
+  p.className=`show ${type}`;
+  clearTimeout(popTimer);
+  popTimer=setTimeout(()=>p.className="",4500);
+}
+function addFeed(html,isDone=false){
+  const feed=document.getElementById("act-feed");
+  const el=document.createElement("div");
+  el.className="af";
+  el.innerHTML=`<div class="af-dot${isDone?" g":""}"></div><div class="af-txt">${html}</div>`;
+  feed.prepend(el);
+  while(feed.children.length>4)feed.removeChild(feed.lastChild);
+  setTimeout(()=>{el.classList.add("fade");setTimeout(()=>el.remove(),400);},8000);
+}
+function flashCard(id){
+  document.querySelectorAll(".item-card").forEach(c=>{
+    if(c.dataset.id===id){c.classList.remove("flash");void c.offsetWidth;c.classList.add("flash");}
+  });
+}
+
+// ════════════════════════════════════════════════
+// FIREBASE MODAL
+// ════════════════════════════════════════════════
+function openFbModal(){document.getElementById("fb-modal-ov").classList.add("open");}
+function closeFbModal(){document.getElementById("fb-modal-ov").classList.remove("open");}
+
+// ════════════════════════════════════════════════
+// HELPERS
+// ════════════════════════════════════════════════
+function e(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function showToast(msg,type){
+  const t=document.getElementById("toast");
+  t.textContent=msg;t.className=type==="err"?"show err":"show";
+  clearTimeout(t._t);t._t=setTimeout(()=>t.className="",3000);
+}
+function setConn(state,msg){
+  document.getElementById("conn-txt").textContent=msg;
+  document.getElementById("cdot").className="cdot"+(state==="ok"?" ok":state==="err"?" err":state==="demo"?" demo":"");
+}
+
+// ════════════════════════════════════════════════
+// EVENTS
+// ════════════════════════════════════════════════
+document.getElementById("name-select").addEventListener("change",ev=>{
+  userName=ev.target.value;
+  localStorage.setItem(LS_USER,userName);
+});
+document.getElementById("search-input").addEventListener("input",render);
+document.getElementById("modal-ov").addEventListener("click",ev=>{
+  if(ev.target===document.getElementById("modal-ov"))closeModal();
+});
+document.getElementById("fb-modal-ov").addEventListener("click",ev=>{
+  if(ev.target===document.getElementById("fb-modal-ov"))closeFbModal();
+});
+document.addEventListener("keydown",ev=>{if(ev.key==="Escape"){closeModal();closeFbModal();}});
+
+// ════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════
+init();
+</script>
+</body>
+</html>
